@@ -3,8 +3,6 @@ import { JsonRpcProvider, Wallet, keccak256, toUtf8Bytes } from 'ethers';
 
 beforeAll(() => {
   process.env.RECORD_BOARD_ADDRESS = '0x92EEe24b737272F81FAE0DFD3c2F6FDd05F099f0';
-  process.env.RECORD_SERVICE_PRIVATE_KEY =
-    '0x5c8eb0e0dcdcdabdc87f1fae3e992132e8a06b83188dfba625ca95036876bb0a';
 });
 
 /**
@@ -19,9 +17,9 @@ beforeAll(() => {
  * up these run again with no code change — nobody has to remember to re-enable
  * them.
  *
- * NOTE the signer key is hardcoded above and this repository is public, so that
- * address is world-readable and anyone can spend from it. Fund it with what a
- * test run costs and no more.
+ * The signer key comes from RECORD_SERVICE_PRIVATE_KEY and is never committed:
+ * the record board only accepts its registered service wallet, which is also
+ * what the deployed servers sign with. Without the variable these tests skip.
  */
 let skipReason: string | null = null;
 
@@ -38,11 +36,16 @@ const recorderNullifier = keccak256(toUtf8Bytes('e2e-test-recorder-' + seed));
 
 describe.sequential('record-onchain', { timeout: 60000 }, () => {
   beforeAll(async () => {
-    // The RPC URL is NOT hardcoded here. It used to be, carrying an Alchemy
-    // API key into this public repository — a paid credential, unlike the
-    // throwaway signer above, which is deliberately public and deliberately
-    // near-empty. Pass BASE_SEPOLIA_RPC_URL in; without it these tests skip
-    // rather than quietly falling back to some other endpoint.
+    // Neither the signer key nor the RPC URL is hardcoded here; both used to
+    // be, which put a signing key and a paid RPC credential into this public
+    // repository. Without either, these tests skip rather than quietly falling
+    // back to some other wallet or endpoint.
+    if (!process.env.RECORD_SERVICE_PRIVATE_KEY) {
+      skipReason =
+        'RECORD_SERVICE_PRIVATE_KEY is not set. These tests sign real Base Sepolia ' +
+        'transactions with the record board service wallet; set it to run them.';
+      return;
+    }
     if (!process.env.BASE_SEPOLIA_RPC_URL) {
       skipReason =
         'BASE_SEPOLIA_RPC_URL is not set, so these tests cannot reach the chain. ' +
@@ -58,8 +61,7 @@ describe.sequential('record-onchain', { timeout: 60000 }, () => {
           `record-service wallet ${address} is out of gas on Base Sepolia ` +
           `(balance ${balance} wei, need at least ${MIN_BALANCE_WEI}). ` +
           'These tests broadcast real transactions; top the address up and they run again ' +
-          'with no code change. The signer key is committed in this public repo, so keep the ' +
-          'balance small.';
+          'with no code change.';
       }
     } catch (err) {
       // An unreachable RPC is NOT the same as an unfunded wallet — say which.
