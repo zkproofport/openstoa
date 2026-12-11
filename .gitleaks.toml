@@ -1,0 +1,86 @@
+# Secret scan rules. scripts/check-secrets.sh runs gitleaks with this file over
+# the commits a push or pull request adds; .github/workflows/secret-scan.yml
+# runs that script in CI. Gitleaks' default rules missed both shapes that
+# leaked in this project (a hex wallet key in a test file, service keys in a
+# committed env file), so those are added below.
+[extend]
+useDefault = true
+
+# A 32-byte hex key assigned to a name that says private key, secret or
+# mnemonic, in code or in an env file. The value may sit on the next line.
+[[rules]]
+id = "evm-private-key-assignment"
+description = "Hex private key assigned to a key/secret name"
+regex = '''(?i)[\w.-]*(?:private[_-]?key|privkey|priv[_-]key|secret|mnemonic|signer[_-]?key|wallet[_-]?key)[\w.-]*['"]?\s*[:=]\s*['"]?((?:0x)?[0-9a-fA-F]{64})\b'''
+secretGroup = 1
+keywords = ["0x"]
+[[rules.allowlists]]
+description = "Public OPRF test vectors and obviously fake keys"
+paths = ['''(^|/)oprf-vectors\.json$''']
+regexTarget = "secret"
+regexes = [
+  '''(abcdef1234567890|1234567890abcdef|fedcba0987654321|1234567890){3,}''',
+  '''^0x(1234){16}$''',
+]
+
+# Any key/secret/token/password value in a real env file.
+[[rules]]
+id = "env-file-credential"
+description = "Credential committed in an env file"
+path = '''(^|/)\.env(\.[\w-]+)?$'''
+regex = '''(?m)^\s*(?:export\s+)?[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD|PASS|CREDENTIALS)[A-Z0-9_]*\s*=\s*['"]?([^\s'"#]{12,})'''
+secretGroup = 1
+entropy = 3.0
+
+[[rules]]
+id = "resend-key"
+description = "Resend API key"
+regex = '''\b(re_[A-Za-z0-9]{8}_[A-Za-z0-9]{20,})\b'''
+keywords = ["re_"]
+
+# The default generic rule fires on every public hex field element named
+# "...Key" (key hashes, public keys, test vectors). A hex private key is caught
+# by the rule above instead.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+regexTarget = "secret"
+regexes = [
+  '''^0x[0-9a-fA-F]+n?$''',
+  '''^[0-9a-fA-F]{64,}$''',
+  '''^(0123456789abcdef){2,}''',
+  '''\.\.\.''',
+  '''(?i)^your[_-]''',
+  # TACEO's public OPRF testnet key, published in their docs.
+  '''^taceo_3ZfE55WkcNWRweh5rcfpUNpi$''',
+]
+
+[[rules]]
+id = "coinbase-access-token"
+[[rules.allowlists]]
+description = "64-hex Merkle roots and hashes"
+regexTarget = "secret"
+regexes = ['''^[0-9a-fA-F]{64}$''']
+
+[[rules]]
+id = "jwt"
+[[rules.allowlists]]
+regexes = ['''not-a-real-signature''']
+
+[allowlist]
+description = "Templates and generated lock files"
+paths = [
+  '''(^|/)\.env(\.[\w-]+)?\.example$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)Podfile\.lock$''',
+]
+regexes = [
+  # Anvil / Hardhat well-known development accounts and trivial keys.
+  '''0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80''',
+  '''0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d''',
+  '''0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a''',
+  '''0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6''',
+  '''0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a''',
+  '''0x0{63}[0-9a-fA-F]''',
+]
