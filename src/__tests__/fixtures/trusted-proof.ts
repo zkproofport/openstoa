@@ -1,5 +1,5 @@
 import { ethers } from 'ethers';
-import { COINBASE_ATTESTATION_PUBLIC_INPUT_COUNT, COINBASE_ATTESTATION_PUBLIC_INPUT_LAYOUT, COINBASE_COUNTRY_PUBLIC_INPUT_COUNT, COINBASE_COUNTRY_PUBLIC_INPUT_LAYOUT, computeSignalHash, deriveOidcNonceBinding, OIDC_DOMAIN_ATTESTATION_PUBLIC_INPUT_LAYOUT, OIDC_PUBLIC_INPUT_COUNT, reduceOprfName, TACEO_TESTNET_OPRF_KEY_HASH } from '@zkproofport-app/core';
+import { COINBASE_ATTESTATION_PUBLIC_INPUT_COUNT, COINBASE_ATTESTATION_PUBLIC_INPUT_LAYOUT, COINBASE_COUNTRY_PUBLIC_INPUT_COUNT, COINBASE_COUNTRY_PUBLIC_INPUT_LAYOUT, computeSignalHash, deriveOidcNonceBinding, OIDC_DOMAIN_ATTESTATION_PUBLIC_INPUT_LAYOUT, OIDC_PUBLIC_INPUT_COUNT, getPinnedOprfKeyHash, reduceOprfName } from '@zkproofport-app/core';
 export const proofField = (n: number | bigint) => '0x' + n.toString(16).padStart(64, '0');
 interface CoinbaseLayout {
   circuit: 'coinbase_attestation' | 'coinbase_country_attestation';
@@ -43,7 +43,7 @@ export function coinbaseIssuerInputs(length = COINBASE_ATTESTATION_PUBLIC_INPUT_
   writeBytes(inputs, rootStart, COINBASE_SIGNER_ROOT);
   if (layout) {
     const scope = options.scope ?? 'zkproofport-community';
-    inputs[layout.OPRF_KEY_HASH] = options.oprfKeyHash ?? TACEO_TESTNET_OPRF_KEY_HASH;
+    inputs[layout.OPRF_KEY_HASH] = options.oprfKeyHash ?? getPinnedOprfKeyHash('staging', layout.circuit);
     inputs[layout.OPRF_DOMAIN] = reduceOprfName(options.oprfDomain ?? STAGING_OPRF_DOMAIN);
     inputs[layout.SCOPE] = reduceOprfName(scope);
     inputs[layout.NULLIFIER] = options.nullifier ?? TEST_OPRF_NULLIFIER;
