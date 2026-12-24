@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   // and `outputFileTracingIncludes['/mcp']` were removed — the MCP is now the local
   // `@masselabs/openstoa` stdio server under packages/mcp.)
   serverExternalPackages: ['@zkproofport-ai/sdk'],
+  // The built-in image optimizer (`/_next/image`) is off: no page uses
+  // `next/image`, and the endpoint decodes any same-site image for anyone,
+  // signed in or not. With `unoptimized` the server answers it with 404.
+  images: { unoptimized: true },
   async headers() {
     return [
       {

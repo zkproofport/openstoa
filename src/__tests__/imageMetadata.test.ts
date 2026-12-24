@@ -23,6 +23,8 @@ import {
   webpWithMetadata,
 } from './fixtures/images';
 
+const AVIF_ARTIST = 'avif-photographer-name';
+
 /** Every secret string, searched for in the raw output bytes. */
 function assertNoSecrets(out: Buffer, secrets: string[] = Object.values(SECRETS)) {
   for (const secret of secrets) {
@@ -308,6 +310,30 @@ describe('stripImageMetadata — SVG', () => {
     expect(text).not.toContain('<metadata>');
     expect(text).not.toContain('37.5665');
     expect(text).toContain('<rect width="20" height="20" fill="#123456"/>');
+  });
+});
+
+describe('stripImageMetadata — AVIF', () => {
+  it('re-encodes the picture without its EXIF, at the same size', async () => {
+    const input = await sharp({ create: { width: 32, height: 16, channels: 3, background: '#3366cc' } })
+      .withExif({ IFD0: { Artist: AVIF_ARTIST } })
+      .avif()
+      .toBuffer();
+    expect(input.includes(Buffer.from(AVIF_ARTIST))).toBe(true);
+
+    const { buffer, strategy } = await stripImageMetadata(input);
+    const meta = await sharp(buffer).metadata();
+    expect(strategy).toBe('re-encode');
+    expect(meta).toMatchObject({ width: 32, height: 16 });
+    expect(meta.exif).toBeUndefined();
+    expect(buffer.includes(Buffer.from(AVIF_ARTIST))).toBe(false);
+  });
+
+  it('refuses a truncated AVIF', async () => {
+    const input = await sharp({ create: { width: 32, height: 16, channels: 3, background: '#3366cc' } })
+      .avif()
+      .toBuffer();
+    await expect(stripImageMetadata(input.subarray(0, 60))).rejects.toBeInstanceOf(ImageMetadataError);
   });
 });
 
