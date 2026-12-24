@@ -45,7 +45,7 @@ export function FeedStack() {
           title: route.params.title ?? (() => {
             try { return new URL(route.params.url).host; } catch { return route.params.url; }
           })(),
-          presentation: 'fullScreenModal', animation: 'slide_from_bottom',
+          presentation: 'card', gestureEnabled: false, animation: 'slide_from_bottom',
         })}
       />
     </Stack.Navigator>
