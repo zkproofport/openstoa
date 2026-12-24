@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { authGet, authPost, authPatch, publicGet, getBaseUrl, getAuthToken, getCdnOrigin, imgSrcs, isKnownMediaHost, R2_HOSTS, resolveMediaUrl } from './helpers';
+import { authGet, authPost, authPatch, publicGet, getBaseUrl, getAuthToken, getCdnOrigin, imgSrcs, isKnownMediaHost, isOwnMediaRoute, R2_HOSTS, resolveMediaUrl } from './helpers';
 
 // 1x1 red PNG buffer — small enough to inline.
 function tinyPngBuffer(): Buffer {
@@ -380,6 +380,9 @@ describe.sequential('Post rich content E2E', () => {
     if (json.publicUrl.startsWith('/')) {
       expect(json.publicUrl.startsWith('/api/media/'), `${json.publicUrl} is relative but not under /api/media/`).toBe(true);
       expect(new URL(json.publicUrl, getBaseUrl()).origin).toBe(new URL(getBaseUrl()).origin);
+    } else if (isOwnMediaRoute(new URL(json.publicUrl))) {
+      // The same gated route, named absolutely.
+      expect(new URL(json.publicUrl).origin).toBe(cdnOrigin);
     } else {
       const url = new URL(json.publicUrl);
       // On the object store, not served back off the app origin. A deployed

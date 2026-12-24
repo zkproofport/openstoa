@@ -13,7 +13,7 @@ import {
   deletePost,
   requireObjectStorage,
   resolveMediaUrl,
-  isKnownMediaHost,
+  isAppMediaUrl,
 } from './helpers';
 
 /**
@@ -262,7 +262,7 @@ describe.sequential('Per-post and per-topic dynamic Open Graph metadata', () => 
       // leaking into the tag, and never some unrelated third-party host.
       const ogImageUrl = new URL(ogImage);
       const sameOrigin = ogImageUrl.origin === BASE_ORIGIN;
-      expect(sameOrigin || isKnownMediaHost(ogImageUrl.hostname)).toBe(true);
+      expect(sameOrigin || isAppMediaUrl(ogImageUrl)).toBe(true);
       expect(ogImageUrl.origin === cdnOrigin || sameOrigin).toBe(true);
     }
 

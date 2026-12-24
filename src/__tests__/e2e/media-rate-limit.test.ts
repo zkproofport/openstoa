@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  E2E_DEVICE_HEADERS,
   getBaseUrl,
   getAuthToken,
   getUserId,
@@ -153,16 +154,28 @@ describe.sequential('GET /api/media rate limiting (M-7)', () => {
   });
 
   it('5. BOUNDARY/RESULT INTEGRITY: the real MEDIA_READ_RATE.max ceiling is enforced end-to-end, with Retry-After on the 429', async () => {
-    const ip = freshSyntheticIp();
-    const key = syntheticAvatarKey(getUserId(), `c5${RUN_TAG}`);
-    const headers = { 'X-Forwarded-For': ip };
+    // A brand-new account, not a synthetic IP: a deployed front end appends the
+    // caller's real address as the last `X-Forwarded-For` entry, so there every
+    // anonymous request from this machine, cases 1-4 included, is one identity.
+    const login = await fetch(`${BASE_URL}/api/auth/dev-login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...E2E_DEVICE_HEADERS },
+      body: JSON.stringify({ nickname: `e2e_rate_${RUN_TAG}` }),
+    });
+    expect(login.status).toBe(200);
+    const { token, userId } = (await login.json()) as { token: string; userId: string };
+    const key = syntheticAvatarKey(userId, `c5${RUN_TAG}`);
+    const headers = { Authorization: `Bearer ${token}` };
 
-    // Fire the full ceiling concurrently — Redis INCR is atomic, so the
-    // COUNT of non-429 responses is deterministic regardless of arrival
-    // order.
-    const batch = await Promise.all(
-      Array.from({ length: MEDIA_READ_RATE.max }, () => getMedia(key, headers)),
-    );
+    // Redis INCR is atomic, so the COUNT of non-429 responses is deterministic
+    // regardless of arrival order. Sent in groups because every signed-in
+    // request also reads the database, and a session that cannot be looked up
+    // would silently fall back to the IP identity.
+    const batch: Response[] = [];
+    while (batch.length < MEDIA_READ_RATE.max) {
+      const size = Math.min(25, MEDIA_READ_RATE.max - batch.length);
+      batch.push(...(await Promise.all(Array.from({ length: size }, () => getMedia(key, headers)))));
+    }
     const non429 = batch.filter((r) => r.status !== 429).length;
     expect(non429).toBe(MEDIA_READ_RATE.max);
 

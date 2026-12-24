@@ -14,9 +14,9 @@
  *      machine can mint one). Without it the case is SKIPPED, never passed.
  *   2. Coinbase KYC (v2): the logged-in agent (or, without E2E_OIDC_JWT, a
  *      staging dev-login session, said so in the log) asks for its
- *      account-bound topic scope, proves `coinbase_kyc` over it and creates a
- *      KYC-gated topic (201); a second account joins it: 402 without a proof,
- *      201 with its own.
+ *      account-bound topic scope and OPRF domain, proves `coinbase_kyc` over
+ *      them and creates a KYC-gated topic (201); a second account joins it:
+ *      402 without a proof, 201 with its own.
  *
  * Env: E2E_BASE_URL, PROOFPORT_URL, E2E_PROVE_MCP_VERSION (exact x.y.z),
  * E2E_ATTESTATION_WALLET_KEY (Coinbase-attested wallet), E2E_PAYER_WALLET_KEY
@@ -25,6 +25,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import { COINBASE_ATTESTATION_PUBLIC_INPUT_COUNT } from '@zkproofport-app/core';
 import { getBaseUrl, publicGet, E2E_DEVICE_HEADERS } from './helpers';
 
 const BASE = getBaseUrl();
@@ -82,12 +83,14 @@ async function devLogin(label: string): Promise<string> {
   return (await res.json()).token;
 }
 
-async function topicScope(token: string): Promise<string> {
+/** What the server names for this account's topic proof: its scope and OPRF domain. */
+async function kycProofArgs(token: string): Promise<string[]> {
   const res = await authed('/api/auth/challenge', token, { method: 'POST' });
   expect(res.status).toBe(200);
-  const { scope } = await res.json();
+  const { scope, oprfDomain } = await res.json();
   expect(scope).toMatch(/^zkproofport-community:topic:/);
-  return scope;
+  expect(oprfDomain).toBeTruthy();
+  return ['coinbase_kyc', '--scope', scope, '--oprf-domain', oprfDomain];
 }
 
 /** The CLI prints publicInputs as one hex string; the topic gate takes it as is. */
@@ -125,8 +128,8 @@ describe.sequential('AI agent with the published prove CLI', () => {
       console.log('[E2E] no OIDC login session (E2E_OIDC_JWT absent): the KYC step runs on a staging dev-login session');
       agentToken = await devLogin('a');
     }
-    const result = await prove(['coinbase_kyc', '--scope', await topicScope(agentToken)]);
-    expect(Array.isArray(result.publicInputs) ? result.publicInputs.length : (String(result.publicInputs).length - 2) / 64).toBe(193);
+    const result = await prove(await kycProofArgs(agentToken));
+    expect(Array.isArray(result.publicInputs) ? result.publicInputs.length : (String(result.publicInputs).length - 2) / 64).toBe(COINBASE_ATTESTATION_PUBLIC_INPUT_COUNT);
     const res = await authed('/api/topics', agentToken, {
       method: 'POST',
       body: JSON.stringify({ title: `E2E AI KYC ${Date.now()}`, description: 'Coinbase KYC v2 from the AI prover', categoryId, proofType: 'kyc', ...kycBody(result) }),
@@ -141,14 +144,14 @@ describe.sequential('AI agent with the published prove CLI', () => {
     const refused = await authed(`/api/topics/${kycTopicId}/join`, second, { method: 'POST', body: '{}' });
     expect(refused.status).toBe(402);
     expect((await refused.json()).proofRequirement.circuit).toBe('coinbase_attestation');
-    const result = await prove(['coinbase_kyc', '--scope', await topicScope(second)]);
+    const result = await prove(await kycProofArgs(second));
     const joined = await authed(`/api/topics/${kycTopicId}/join`, second, { method: 'POST', body: JSON.stringify(kycBody(result)) });
     expect(joined.status, await joined.clone().text()).toBe(201);
   }, 900_000);
 
   it('the same proof replayed by another account is refused (scope is per account)', async () => {
     expect(kycTopicId).toBeTruthy();
-    const first = await prove(['coinbase_kyc', '--scope', await topicScope(agentToken)]);
+    const first = await prove(await kycProofArgs(agentToken));
     const third = await devLogin('c');
     const res = await authed(`/api/topics/${kycTopicId}/join`, third, { method: 'POST', body: JSON.stringify(kycBody(first)) });
     expect(res.status).toBe(400);

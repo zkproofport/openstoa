@@ -508,7 +508,7 @@ async function probeObjectStorage(): Promise<StorageProbe> {
   if (publicUrl.startsWith('/')) {
     return { ok: true, origin: new URL(BASE_URL).origin };
   }
-  if (!isKnownMediaHost(new URL(publicUrl).hostname)) {
+  if (!isAppMediaUrl(new URL(publicUrl))) {
     throw new Error(
       `POST /api/upload returned ${publicUrl}, whose host is neither one of the app's known R2 hosts ` +
         `(${R2_HOSTS.join(', ')}) nor a local address — either R2_PUBLIC_URL is misconfigured or ` +
@@ -577,6 +577,23 @@ function isLocalMediaHost(hostname: string): boolean {
  */
 export function isKnownMediaHost(hostname: string): boolean {
   return R2_HOSTS.includes(hostname) || isLocalMediaHost(hostname);
+}
+
+/**
+ * True for an absolute URL of the app's own gated media route: `R2_PUBLIC_URL`
+ * may name `https://<app host>/api/media`, as staging does. The app host is the
+ * target's own, or `E2E_CDN_ORIGIN` when the target is reached by another name.
+ */
+export function isOwnMediaRoute(url: URL): boolean {
+  const origins = [BASE_URL, process.env.E2E_CDN_ORIGIN]
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new URL(value).origin);
+  return url.pathname.startsWith('/api/media/') && origins.includes(url.origin);
+}
+
+/** Media this app serves: the object store, or its own `/api/media` route. */
+export function isAppMediaUrl(url: URL): boolean {
+  return isKnownMediaHost(url.hostname) || isOwnMediaRoute(url);
 }
 
 /** Every `<img src="...">` value in an HTML fragment, in document order. */
